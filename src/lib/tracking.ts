@@ -1,5 +1,5 @@
 // Records opens, clicks and unsubscribes from the public tracking endpoints.
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { hashIp } from "./crypto";
 import { addActivity, leadsForEmail } from "./crm";
@@ -10,27 +10,31 @@ export async function findMessageByToken(token: string) {
   return db.query.emailMessages.findFirst({ where: eq(t.emailMessages.token, token), with: { recipient: true } });
 }
 
-export async function recordOpen(token: string, ua: string | null, ip: string | null) {
-  const m = await findMessageByToken(token);
-  if (!m) return;
-  const sinceSend = m.sentAt ? Date.now() - m.sentAt.getTime() : 0;
-  // Apple Mail Privacy Protection / security scanners pre-load images seconds after delivery.
-  const machine = sinceSend < 60_000 || BOT_UA.test(ua ?? "");
-  await db.insert(t.emailEvents).values({
-    type: "OPEN", messageId: m.id, recipientId: m.recipientId, userAgent: ua?.slice(0, 300) ?? null, ipHash: hashIp(ip), machine,
+export async function recordOpen(token: string, ua: string | null, ip: string | null, database: Pick<typeof db, "transaction"> = db) {
+  await database.transaction(async (tx) => {
+    const m = await tx.query.emailMessages.findFirst({ where: eq(t.emailMessages.token, token) });
+    if (!m || !m.sentAt) return; // Draft previews are not recipient opens.
+    const machine = Date.now() - m.sentAt.getTime() < 60_000 || BOT_UA.test(ua ?? "");
+    await tx.insert(t.emailEvents).values({
+      type: "OPEN", messageId: m.id, recipientId: m.recipientId, userAgent: ua?.slice(0, 300) ?? null, ipHash: hashIp(ip), machine,
+    });
+    if (machine) return;
+    const now = new Date();
+    const [updated] = await tx.update(t.emailMessages).set({ openCount: sql`${t.emailMessages.openCount} + 1` })
+      .where(eq(t.emailMessages.id, m.id)).returning({ openCount: t.emailMessages.openCount });
+    if (m.recipientId) {
+      await tx.update(t.campaignRecipients).set({
+        openCount: sql`${t.campaignRecipients.openCount} + 1`,
+        firstOpenAt: sql`coalesce(${t.campaignRecipients.firstOpenAt}, ${now})`, lastOpenAt: now,
+      }).where(eq(t.campaignRecipients.id, m.recipientId));
+    }
+    await tx.update(t.contacts).set({ lastEngagedAt: now }).where(eq(t.contacts.email, m.toEmail));
+    if (updated.openCount === 1) {
+      const leads = m.leadId ? [{ id: m.leadId }] : m.applicationId ? await tx.select({ id: t.leads.id }).from(t.leads)
+        .where(and(eq(t.leads.applicationId, m.applicationId), eq(t.leads.email, m.toEmail))) : [];
+      for (const lead of leads) await tx.insert(t.activities).values({ leadId: lead.id, type: "email_open", summary: `Opened ?${m.subject}?` });
+    }
   });
-  if (machine) return;
-  const now = new Date();
-  await db.update(t.emailMessages).set({ openCount: sql`${t.emailMessages.openCount} + 1` }).where(eq(t.emailMessages.id, m.id));
-  if (m.recipientId) {
-    await db.update(t.campaignRecipients).set({
-      openCount: sql`${t.campaignRecipients.openCount} + 1`,
-      firstOpenAt: sql`coalesce(${t.campaignRecipients.firstOpenAt}, ${now})`,
-      lastOpenAt: now,
-    }).where(eq(t.campaignRecipients.id, m.recipientId));
-  }
-  await db.update(t.contacts).set({ lastEngagedAt: now }).where(eq(t.contacts.email, m.toEmail));
-  if (m.openCount === 0) for (const l of await leadsForEmail(m.toEmail)) await addActivity(l.id, "email_open", `Opened “${m.subject}”`);
 }
 
 export async function recordClick(token: string, linkId: string | null, ua: string | null, ip: string | null) {

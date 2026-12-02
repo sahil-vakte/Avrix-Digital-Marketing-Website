@@ -8,6 +8,8 @@ import { AppBadge, Badge, Flash, PageHeader, Pagination, ScopeNote } from "@/com
 import { SubmitButton } from "@/components/admin/buttons";
 import { fmtDate, money } from "@/lib/utils";
 import { COUNTRIES } from "@/lib/countries";
+import { EmailEngagement } from "@/components/admin/EmailEngagement";
+import { leadEmailEngagement } from "@/lib/lead-email-engagement";
 import { Board } from "./Board";
 import { bulkMove, deleteView, saveView } from "./actions";
 
@@ -59,6 +61,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Re
     .leftJoin(t.users, eq(t.users.id, t.leads.ownerId))
     .where(where).orderBy(...SORTS[sort].order);
   const rows = await (view === "board" ? base.limit(800) : base.limit(PER).offset((page - 1) * PER));
+  const engagement = await leadEmailEngagement(rows.map(({ l }) => l.id));
   const [{ n: total }] = await db.select({ n: sql<number>`count(*)::int` }).from(t.leads)
     .innerJoin(t.pipelineStages, eq(t.pipelineStages.id, t.leads.stageId)).where(where);
   const qs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "page") as [string, string][]).toString();
@@ -120,7 +123,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Re
               <section key={a.id}>
                 {!scope.selected && <h2 className="mb-2 flex items-center gap-2 text-sm font-bold"><AppBadge app={a} /><span className="text-xs font-normal text-ink-500">{appLeads.length} lead{appLeads.length === 1 ? "" : "s"}</span>
                   <Link href={`/admin/leads?app=${a.id}&view=board`} className="text-xs font-normal text-brand-600">Open this pipeline →</Link></h2>}
-                <Board stages={appStages} leads={appLeads.map(({ l }) => ({ id: l.id, name: l.name, businessName: l.businessName, value: l.value, currency: l.currency, source: l.source, stageId: l.stageId, priority: l.priority, createdAt: l.createdAt.toISOString() }))} />
+                <Board stages={appStages} leads={appLeads.map(({ l }) => ({ id: l.id, name: l.name, businessName: l.businessName, value: l.value, currency: l.currency, source: l.source, stageId: l.stageId, priority: l.priority, createdAt: l.createdAt.toISOString(), engagement: engagement.get(l.id) }))} />
               </section>
             );
           })}
@@ -131,13 +134,14 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Re
         <form action={bulkMove}>
           <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
             <table className="table-x">
-              <thead><tr><th></th><th>Name</th><th>Application</th><th>Business</th><th>Stage</th><th>Source</th><th>Priority</th><th>Value</th><th>Owner</th><th>Created</th></tr></thead>
+              <thead><tr><th></th><th>Name</th><th>Application</th><th>Business</th><th>Stage</th><th>Email opens</th><th>Source</th><th>Priority</th><th>Value</th><th>Owner</th><th>Created</th></tr></thead>
               <tbody>{rows.map(({ l, stage, app, ownerName }) => (
                 <tr key={l.id} className="hover:bg-gray-50">
                   <td><input type="checkbox" name="ids" value={l.id} aria-label={`Select ${l.name}`} /></td>
                   <td><Link href={`/admin/leads/${l.id}`} className="font-semibold hover:underline">{l.name}</Link><div className="text-xs text-ink-500">{l.email || l.phone}</div></td>
                   <td><AppBadge app={app} /></td>
                   <td>{l.businessName}</td><td><span className="inline-flex items-center gap-1.5 text-xs"><span className="h-2 w-2 rounded-full" style={{ background: stage.color }} />{stage.name}</span></td>
+                  <td><EmailEngagement engagement={engagement.get(l.id)} /></td>
                   <td className="text-xs">{l.source.replace(/_/g, " ").toLowerCase()}</td>
                   <td>{l.priority === "high" ? <Badge tone="red">High</Badge> : l.priority === "low" ? <Badge tone="gray">Low</Badge> : <span className="text-xs text-ink-500">Normal</span>}</td>
                   <td>{money(l.value, l.currency)}</td><td className="text-xs">{ownerName ?? "—"}</td><td className="text-xs text-ink-500">{fmtDate(l.createdAt)}</td>

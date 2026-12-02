@@ -5,6 +5,8 @@ import { db, t } from "@/db";
 import { allowedApplications, inScope, inScopeOrShared, stagesForApps, type AppScope } from "@/lib/apps";
 import { audit } from "@/lib/audit";
 import { addActivity, queueStageWebhook } from "@/lib/crm";
+import { prepareExternalEmail, confirmExternalEmail } from "@/lib/external-tracking";
+import { leadEmailMatch } from "@/lib/lead-email-engagement";
 
 type User = Pick<typeof t.users.$inferSelect, "id" | "name" | "role">;
 type Context = { user: User; apps: AppScope };
@@ -64,6 +66,21 @@ const leadSummary = {
 };
 
 const tools = [
+  tool("external_email_prepare", "Prepare a tracked HTML email for sending through Gmail. Does not send. Use a stable requestId for retries. Send the returned HTML unchanged; then confirm success with external_email_confirm_sent. Never resend an alreadySent email.",
+    leadRef.extend({ requestId: z.string().trim().min(1).max(100), subject: z.string().trim().min(1).max(200), html: z.string().min(1).max(30_000) }),
+    async (ctx, args) => prepareExternalEmail(await leadFor(ctx, args.leadId), ctx.user.id, args), write),
+  tool("external_email_confirm_sent", "Record a successful Gmail send of a prepared tracked email. Call only after Gmail confirms success; pass its real message ID and send timestamp. Does not send email. Safe to retry with the same message ID.",
+    leadRef.extend({ trackingId: id, gmailMessageId: z.string().regex(/^[a-zA-Z0-9_-]{1,200}$/), sentAt: z.string().datetime({ offset: true }) }),
+    async (ctx, args) => confirmExternalEmail(await leadFor(ctx, args.leadId), ctx.user.id, args), write),
+  tool("lead_email_status", "Get the latest CRM-recorded emails and recorded open counts for a lead. Zero opens does not prove the email was unread. External emails sent without tracking have no open data.",
+    leadRef, async (ctx, args) => {
+      const lead = await leadFor(ctx, args.leadId);
+      const messages = await db.select({ id: t.emailMessages.id, subject: t.emailMessages.subject, status: t.emailMessages.status,
+        sentAt: t.emailMessages.sentAt, openCount: t.emailMessages.openCount }).from(t.emailMessages)
+        .where(leadEmailMatch(lead)).orderBy(desc(t.emailMessages.createdAt)).limit(50);
+      return messages.map((m) => ({ ...m, status: m.id.startsWith("external-") && !m.sentAt ? "PREPARED" : m.status,
+        openStatus: !m.sentAt ? "NOT_SENT" : m.openCount > 0 ? "OPEN_RECORDED" : "NO_OPENS_RECORDED" }));
+    }),
   tool("applications_list", "List the CRM applications available to the signed-in user.", z.object({}),
     async (ctx) => ctx.apps.apps.map(({ id, name, key, active, dataClass }) => ({ id, name, key, active, dataClass }))),
   tool("pipeline_stages_list", "List available CRM pipeline stages.", appRef,

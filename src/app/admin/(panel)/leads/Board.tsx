@@ -1,9 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useOptimistic, useTransition } from "react";
+import { EmailEngagement } from "@/components/admin/EmailEngagement";
+import type { LeadEmailEngagement } from "@/lib/lead-email-engagement";
 import { moveLead } from "./actions";
 
-type L = { id: string; name: string; businessName: string | null; value: string | null; currency: string; source: string; stageId: string; priority?: string; createdAt: string };
+type L = { id: string; name: string; businessName: string | null; value: string | null; currency: string; source: string; stageId: string; priority?: string; createdAt: string; engagement?: LeadEmailEngagement };
 type S = { id: string; name: string; color: string };
 
 export function Board({ stages, leads }: { stages: S[]; leads: L[] }) {
@@ -33,6 +35,7 @@ export function Board({ stages, leads }: { stages: S[]; leads: L[] }) {
                   className="block cursor-grab rounded-xl border border-gray-200 bg-white p-3 text-sm shadow-sm hover:border-brand-300 active:cursor-grabbing">
                   <p className="flex items-center gap-1.5 font-semibold">{l.priority === "high" && <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" title="High priority" />}{l.name}</p>
                   {l.businessName && <p className="text-xs text-ink-500">{l.businessName}</p>}
+                  <div className="mt-2"><EmailEngagement engagement={l.engagement} /></div>
                   <p className="mt-2 flex justify-between text-[11px] text-ink-500"><span>{l.source.replace(/_/g, " ").toLowerCase()}</span>
                     {l.value && <span className="font-semibold text-ink-700">{new Intl.NumberFormat("en-GB", { style: "currency", currency: l.currency, maximumFractionDigits: 0 }).format(Number(l.value))}</span>}</p>
                 </Link>

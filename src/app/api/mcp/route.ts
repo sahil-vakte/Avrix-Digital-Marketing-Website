@@ -3,6 +3,7 @@ import { issuer, mcpUser, metadata, scope } from "@/lib/mcp/auth";
 import { zodToJsonSchema } from "@/lib/mcp/schema";
 import { availableTools, ToolError, toolContext } from "@/lib/mcp/tools";
 import { rateLimit } from "@/lib/rate-limit";
+import { ExternalTrackingError } from "@/lib/external-tracking";
 
 const request = z.object({
   id: z.union([z.string(), z.number().int()]).optional(),
@@ -60,7 +61,7 @@ export async function POST(req: Request) {
   } catch (error) {
     if (error instanceof z.ZodError)
       return toolError(error.issues.map((issue) => issue.path.join(".") + " " + issue.message).join("\n"));
-    if (error instanceof ToolError) return toolError(error.message);
+    if (error instanceof ToolError || error instanceof ExternalTrackingError) return toolError(error.message);
     console.error("MCP tool failed", selected.name, error instanceof Error ? error.name : "unknown");
     return toolError("The CRM could not complete this request.");
   }

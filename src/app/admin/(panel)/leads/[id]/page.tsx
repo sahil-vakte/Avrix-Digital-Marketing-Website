@@ -9,6 +9,9 @@ import { leadForUser, recordUrl, stagesFor, DATA_CLASS_LABEL } from "@/lib/apps"
 import { ConfirmButton, SubmitButton } from "@/components/admin/buttons";
 import { fmtDate, money } from "@/lib/utils";
 import { countryName } from "@/lib/countries";
+import { externalEmails } from "@/lib/external-email";
+import { EmailEngagement } from "@/components/admin/EmailEngagement";
+import { leadEmailEngagement, leadEmailMatch } from "@/lib/lead-email-engagement";
 import { LeadFields } from "../LeadForm";
 import { EmailComposer } from "./EmailComposer";
 import { addNote, addTask, deleteLead, mergeLeads, sendLeadEmail, setStage, toggleTask, updateLead } from "../actions";
@@ -29,14 +32,16 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   if (!lead) notFound();
   const domain = lead.email.split("@")[1] ?? "";
   const freeMail = ["gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "hotmail.co.uk", "yahoo.co.uk", "live.com", "aol.com", "btinternet.com"].includes(domain);
-  const [stages, users, messages, templates, dupes, suppressed] = await Promise.all([
+  const [stages, users, messages, templates, dupes, suppressed, engagement] = await Promise.all([
     stagesFor(lead.applicationId),
     db.select({ id: t.users.id, name: t.users.name }).from(t.users).where(eq(t.users.active, true)),
-    lead.email ? db.query.emailMessages.findMany({ where: and(eq(t.emailMessages.toEmail, lead.email), ne(t.emailMessages.kind, "SYSTEM")), with: { campaign: true }, orderBy: desc(t.emailMessages.createdAt), limit: 50 }) : Promise.resolve([]),
+    db.query.emailMessages.findMany({ where: leadEmailMatch(lead), with: { campaign: true }, orderBy: desc(t.emailMessages.createdAt), limit: 50 }),
     db.select().from(t.templates).where(or(eq(t.templates.applicationId, lead.applicationId), isNull(t.templates.applicationId))).orderBy(asc(t.templates.name)),
     lead.email ? db.select().from(t.leads).where(and(ne(t.leads.id, id), eq(t.leads.applicationId, lead.applicationId), or(ilike(t.leads.email, lead.email), freeMail || !domain ? undefined : ilike(t.leads.email, `%@${domain}`)))).limit(5) : Promise.resolve([]),
     lead.email ? db.query.suppressions.findFirst({ where: eq(t.suppressions.email, lead.email) }) : Promise.resolve(undefined),
+    leadEmailEngagement([id]),
   ]);
+  const gmailMessages = externalEmails(lead.notes);
   const timeline = [
     ...lead.activities.map((a) => ({ at: a.createdAt, icon: ICON[a.type] ?? "•", text: a.summary, extra: (a.metadata as { text?: string; message?: string } | null)?.text ?? (a.metadata as { message?: string } | null)?.message })),
     ...lead.notes.map((n) => ({ at: n.createdAt, icon: "🗒", text: `Note by ${n.author?.name ?? "someone"}`, extra: n.body })),
@@ -79,10 +84,20 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               {!timeline.length && <p className="text-sm text-ink-500">No activity yet.</p>}
             </ol>
           </Card>
-          <Card title="Emails to this address">
+          <Card title="Emails for this lead" actions={<EmailEngagement engagement={engagement.get(id)} />}>
+            <p className="mb-3 text-xs text-ink-500">Latest 50 emails. Open counts reflect recorded tracking activity, not guaranteed reads. Blocked images and privacy tools can affect tracking.</p>
             {messages.length ? <table className="table-x"><thead><tr><th>Subject</th><th>Type</th><th>Status</th><th>Opens</th><th>Clicks</th><th>Sent</th></tr></thead><tbody>
-              {messages.map((m) => <tr key={m.id}><td>{m.subject}{m.campaign && <div className="text-xs"><Link href={`/admin/campaigns/${m.campaign.id}`} className="text-brand-600 hover:underline">{m.campaign.name}</Link></div>}</td><td className="text-xs">{m.kind.toLowerCase().replace("_", " ")}</td><td><Badge>{m.status}</Badge></td><td>{m.openCount}</td><td>{m.clickCount}</td><td className="text-xs text-ink-500">{fmtDate(m.sentAt, true)}</td></tr>)}
-            </tbody></table> : <p className="text-sm text-ink-500">No emails sent yet.</p>}
+              {messages.map((m) => <tr key={m.id}><td>{m.subject}{m.campaign && <div className="text-xs"><Link href={`/admin/campaigns/${m.campaign.id}`} className="text-brand-600 hover:underline">{m.campaign.name}</Link></div>}</td><td className="text-xs">{m.kind.toLowerCase().replace("_", " ")}</td><td><Badge>{m.id.startsWith("external-") && !m.sentAt ? "PREPARED" : m.status}</Badge></td><td className="text-xs">{m.openCount > 0 ? `Opened ? ${m.openCount} ${m.openCount === 1 ? "time" : "times"}` : m.sentAt ? "No opens recorded" : "Not sent"}</td><td>{m.clickCount}</td><td className="text-xs text-ink-500">{fmtDate(m.sentAt, true)}</td></tr>)}
+            </tbody></table> : <p className="text-sm text-ink-500">No CRM-sent emails recorded.</p>}
+            {gmailMessages.length > 0 && <div className="mt-4 border-t border-gray-100 pt-4">
+              <h3 className="mb-2 text-sm font-semibold">Sent via Gmail</h3>
+              <p className="mb-3 text-xs text-ink-500">These messages are logged in the lead notes. No open-tracking data is available for them.</p>
+              <ul className="space-y-3">{gmailMessages.map((m) => <li key={`${m.from}:${m.messageId}`} className="text-sm">
+                <a href={m.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-600 hover:underline">{m.subject} ? Open in Gmail</a>
+                <p className="text-xs text-ink-500">{m.sentDate} ? From {m.from} to {m.to}</p>
+                <p className="text-xs text-ink-500">Sent (logged) ? Open status unavailable</p>
+              </li>)}</ul>
+            </div>}
           </Card>
         </div>
 
