@@ -74,19 +74,34 @@ export async function saveUser(fd: FormData) {
   const pw = String(fd.get("password") ?? "");
   if (id) {
     if (id === admin.id && role !== "ADMIN") redirect("/admin/settings/users?error=You+cannot+remove+your+own+admin+role");
-    await db.update(t.users).set({ name: str(fd.get("name")), role, active: fd.get("active") === "on" || id === admin.id, ...(pw ? { passwordHash: await hashPassword(pw) } : {}),
-      ...(fd.get("reset2fa") === "on" ? { totpEnabled: false, totpSecret: null } : {}) }).where(eq(t.users.id, id));
+    const active = fd.get("active") === "on" || id === admin.id;
+    const mcpEnabled = active && fd.get("mcpEnabled") === "on";
+    const passwordHash = pw ? await hashPassword(pw) : undefined;
+    await db.transaction(async (tx) => {
+      await tx.update(t.users).set({ name: str(fd.get("name")), role, active, mcpEnabled,
+        ...(passwordHash ? { passwordHash } : {}),
+        ...(fd.get("reset2fa") === "on" ? { totpEnabled: false, totpSecret: null } : {}),
+      }).where(eq(t.users.id, id));
+      if (!mcpEnabled) await tx.delete(t.mcpClients).where(eq(t.mcpClients.userId, id));
+      if (fd.get("appsSubmitted") === "1") {
+        const appIds = fd.getAll("applicationIds").map(String).filter(Boolean);
+        await tx.delete(t.userApplications).where(eq(t.userApplications.userId, id));
+        if (appIds.length) await tx.insert(t.userApplications).values(
+          appIds.map((applicationId) => ({ userId: id, applicationId })),
+        ).onConflictDoNothing();
+      }
+    });
   } else {
     if (pw.length < 12) redirect("/admin/settings/users?error=Temporary+password+must+be+at+least+12+characters");
     await db.insert(t.users).values({ email, name: str(fd.get("name")), role, passwordHash: await hashPassword(pw) }).onConflictDoNothing();
   }
   // Application access (staff only; administrators always see every application).
   const target = id ? { id } : await db.query.users.findFirst({ where: eq(t.users.email, email), columns: { id: true } });
-  if (target && fd.get("appsSubmitted") === "1") {
+  if (!id && target && fd.get("appsSubmitted") === "1") {
     const appIds = fd.getAll("applicationIds").map(String).filter(Boolean);
     await db.delete(t.userApplications).where(eq(t.userApplications.userId, target.id));
     if (appIds.length) await db.insert(t.userApplications).values(appIds.map((applicationId) => ({ userId: target.id, applicationId }))).onConflictDoNothing();
   }
-  await audit(admin.id, id ? "update" : "create", "user", id || email, { role });
+  await audit(admin.id, id ? "update" : "create", "user", id || email, { role, mcpEnabled: !!id && fd.get("mcpEnabled") === "on" });
   redirect("/admin/settings/users?ok=Saved");
 }

@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import QRCode from "qrcode";
+import { savePersonalSmtp, removePersonalSmtp } from "./smtp-actions";
+import { SignatureEditor } from "@/components/admin/SignatureEditor";
+import { cleanSignature, signatureHtml } from "@/lib/email-signature";
 import { db, t } from "@/db";
 import { checkPassword, generateTotpSecret, hashPassword, requireUser, setSession, totpUri, verifyTotp } from "@/lib/auth";
 import { decrypt, encrypt } from "@/lib/crypto";
@@ -59,6 +62,31 @@ export default async function Security({ searchParams }: { searchParams: Promise
       <PageHeader title="Account security" sub={`${user.name} · ${user.email}`} />
       <Flash ok={sp.ok} error={sp.error} />
       <div className="space-y-6">
+        <div id="email" className="space-y-4">
+        <Card title="Personal SMTP">
+          <p className="mb-3 text-sm text-ink-500">Messages sent through this mailbox use {user.email} as the From address. Your provider must allow sending from that address. Administrators can select this mailbox for application campaigns.</p>
+          <form action={savePersonalSmtp} className="space-y-3">
+            <label><span className="label">SMTP hostname</span><input name="host" className="input" required
+              defaultValue={user.smtpHost ?? ""} placeholder="smtp.example.com" maxLength={253} /></label>
+            <label><span className="label">Connection security</span><select name="port" className="input"
+              defaultValue={user.smtpPort ?? 587}>
+                <option value={587}>STARTTLS (587)</option><option value={465}>TLS (465)</option>
+              </select></label>
+            <label><span className="label">SMTP username</span><input name="username" className="input" required
+              defaultValue={user.smtpUser ?? user.email} maxLength={254} autoComplete="off" /></label>
+            <label><span className="label">SMTP password or app password</span><input name="password" type="password"
+              className="input" autoComplete="new-password" maxLength={2000}
+              placeholder={user.smtpPassEnc ? "Leave blank to keep the saved password" : ""} required={!user.smtpPassEnc} /></label>
+            <SubmitButton>Save SMTP settings</SubmitButton>
+          </form>
+          {user.smtpPassEnc && <form action={removePersonalSmtp} className="mt-3">
+            <SubmitButton className="btn-ghost btn-sm">Remove personal SMTP settings</SubmitButton>
+          </form>}
+        </Card>
+        <Card title="Email Signature">
+          <SignatureEditor initialHtml={cleanSignature(signatureHtml(user.emailSignature), "html")} />
+        </Card>
+        </div>
         <Card title="Two-factor authentication">
           {user.totpEnabled ? (
             <div className="space-y-3"><p className="text-sm text-green-700">✓ On. You'll be asked for a code from your authenticator app at each sign-in.</p>

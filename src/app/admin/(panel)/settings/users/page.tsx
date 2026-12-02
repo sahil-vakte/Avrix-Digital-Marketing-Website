@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/admin/buttons";
 import { fmtDate } from "@/lib/utils";
 import { saveUser } from "../actions";
 import { listApplications } from "@/lib/apps";
+import { McpSettings } from "@/components/admin/McpSettings";
 
 export const metadata = { title: "Users" };
 
@@ -35,6 +36,14 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
               <label className="flex items-center gap-1"><input type="checkbox" name="active" defaultChecked={u.active} disabled={u.id === me.id} /> Active</label>
               <label className="flex items-center gap-1"><input type="checkbox" name="reset2fa" /> Reset 2FA</label>
               <SubmitButton className="btn-ghost btn-sm">Save</SubmitButton>
+            </div>
+            <div className="space-y-2 md:col-span-5">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="mcpEnabled" defaultChecked={u.mcpEnabled} /> Enable MCP access
+              </label>
+              {u.active && u.mcpEnabled
+                ? <McpSettings userId={u.id} />
+                : <p className="text-xs text-ink-500">Save with MCP access enabled to issue credentials.</p>}
             </div>
             <fieldset className="md:col-span-5"><input type="hidden" name="appsSubmitted" value="1" />
               <legend className="label">Applications this user can see {u.role === "ADMIN" && <span className="font-normal text-ink-500">(administrators see all)</span>}</legend>

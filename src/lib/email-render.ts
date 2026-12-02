@@ -3,6 +3,7 @@
 import { convert } from "html-to-text";
 import { applyMerge, type MergeData } from "./merge";
 import { env } from "./env";
+import { prepareSignature } from "./email-signature";
 
 export type RenderOptions = {
   bodyHtml: string;
@@ -16,6 +17,7 @@ export type RenderOptions = {
   /** "branded" = Avrix header, card and footer (campaigns, confirmations, alerts).
    *  "letter"   = plain personal-email look (one-to-one replies), so threads read naturally. */
   layout?: "branded" | "letter";
+  signature?: string | null;
   /** Footer identity for the sending application (defaults to COMPANY_* in .env). */
   company?: { legalName: string; address: string; replyTo?: string | null };
 };
@@ -46,14 +48,22 @@ export async function renderEmail(o: RenderOptions) {
 
   const pixel = o.trackOpens ? `<img src="${urls.open}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px" />` : "";
   const layout = o.layout ?? "branded";
+  const signature = prepareSignature(o.signature);
+  const signedBody = body + (signature.html ? "<br><br>" + signature.html : "");
   const html = layout === "letter"
-    ? letterHtml({ subject, body, pixel, unsubscribeUrl: o.includeUnsubscribe ? urls.unsubscribe : null, company })
-    : brandedHtml({ subject, body, pixel, unsubscribeUrl: o.includeUnsubscribe ? urls.unsubscribe : null, company });
+    ? letterHtml({ subject, body: signedBody, pixel, unsubscribeUrl: o.includeUnsubscribe ? urls.unsubscribe : null, company })
+    : brandedHtml({ subject, body: signedBody, preview: body, pixel, unsubscribeUrl: o.includeUnsubscribe ? urls.unsubscribe : null, company });
 
   const textBody = convert(body, { wordwrap: 78, selectors: [{ selector: "a", options: { hideLinkHrefIfSameAsText: true } }, { selector: "img", format: "skip" }] });
+  const signatureText = signature.html ? convert(signature.html, { wordwrap: false, selectors: [
+    { selector: "a", options: { hideLinkHrefIfSameAsText: true } },
+    { selector: "img", format: "skip" },
+    { selector: "table", format: "dataTable" },
+  ] }) : "";
+  const signedText = [textBody, signatureText].filter(Boolean).join("\n\n");
   const text = o.includeUnsubscribe
-    ? `${textBody}\n\n--\n${company.legalName}${company.address ? ", " + company.address : ""}\nUnsubscribe: ${urls.unsubscribe}\n`
-    : textBody;
+    ? `${signedText}\n\n--\n${company.legalName}${company.address ? ", " + company.address : ""}\nUnsubscribe: ${urls.unsubscribe}\n`
+    : signedText;
 
   const headers: Record<string, string> = {};
   if (o.includeUnsubscribe) {
@@ -62,13 +72,13 @@ export async function renderEmail(o: RenderOptions) {
     headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
   }
   headers["X-Avrix-Token"] = o.token;
-  return { subject, html, text, headers };
+  return { subject, html, text, headers, attachments: signature.attachments };
 }
 
 // ───────────────────────── Email layouts ─────────────────────────
 // Table-based, inline-styled and 600px wide so it renders in Gmail, Outlook and Apple Mail.
 // No images are required for the design (logo is HTML), so it still looks right with images off.
-const BRAND = { name: "Avrix UK & Europe", blue: "#2563eb", cyan: "#22d3ee", navy: "#0a1230", ink: "#0f172a", muted: "#64748b", line: "#e5e9f2", bg: "#f2f5fb" };
+const BRAND = { name: "Avrix UK & Europe", blue: "#6308e2", cyan: "#00e5ff", navy: "#001c57", ink: "#070b24", muted: "#566079", line: "#e2e6f2", bg: "#f5f6fb" };
 
 type Company = { legalName: string; address: string; replyTo?: string | null };
 
@@ -112,7 +122,7 @@ const HEAD_STYLE = `
     .em-foot,.em-foot a{color:#94a3b8!important}
   }`;
 
-function brandedHtml({ subject, body, pixel, unsubscribeUrl, company }: { subject: string; body: string; pixel: string; unsubscribeUrl: string | null; company: Company }) {
+function brandedHtml({ subject, body, preview, pixel, unsubscribeUrl, company }: { subject: string; body: string; preview: string; pixel: string; unsubscribeUrl: string | null; company: Company }) {
   // Another application's email carries its own name instead of the Avrix UK & Europe wordmark.
   const ownBrand = company.legalName !== env.company.legalName;
   const site = env.appUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -120,20 +130,19 @@ function brandedHtml({ subject, body, pixel, unsubscribeUrl, company }: { subjec
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(subject)}</title>
 <style>${HEAD_STYLE}</style></head>
 <body style="margin:0;padding:0;background:${BRAND.bg}">
-${preheader(body)}
+${preheader(preview)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="em-bg" style="background:${BRAND.bg}">
 <tr><td align="center" style="padding:32px 12px">
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="em-wrap" style="width:600px;max-width:600px">
     <tr><td class="em-head" style="padding:0 8px 18px">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td style="width:34px;height:34px;border-radius:9px;background:${BRAND.blue};background-image:linear-gradient(135deg,${BRAND.blue},${BRAND.cyan});text-align:center;vertical-align:middle;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;color:#ffffff;line-height:34px">${ownBrand ? esc(company.legalName.trim().charAt(0).toUpperCase() || "A") : "A"}</td>
-        <td class="em-brand" style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;color:${BRAND.ink};letter-spacing:-.2px">${ownBrand ? esc(company.legalName) : `Avrix <span style="font-size:10px;letter-spacing:2px;color:#0891b2;text-transform:uppercase">UK &amp; Europe</span>`}</td>
-      </tr></table>
+      ${ownBrand
+        ? `<span class="em-brand" style="font-family:Montserrat,Arial,sans-serif;font-size:17px;font-weight:700;color:${BRAND.navy}">${esc(company.legalName)}</span>`
+        : `<img src="${env.appUrl}/AVRIX-email-signature-600px-white-bg.png" width="180" alt="AVRIX" style="display:block;width:180px;max-width:100%;height:auto;border:0">`}
     </td></tr>
     <tr><td class="em-card" style="background:#ffffff;border:1px solid ${BRAND.line};border-radius:16px;overflow:hidden">
-      <div style="height:4px;line-height:4px;font-size:0;background:${BRAND.blue};background-image:linear-gradient(90deg,${BRAND.blue},${BRAND.cyan},#a78bfa);border-radius:16px 16px 0 0">&nbsp;</div>
+      <div style="height:4px;line-height:4px;font-size:0;background:${BRAND.blue};background-image:linear-gradient(90deg,${BRAND.cyan},#331db8,#6308e2);border-radius:16px 16px 0 0">&nbsp;</div>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td class="em-pad em-body" style="padding:36px 40px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#1f2937">
+        <td class="em-pad em-body" style="padding:36px 40px;font-family:Montserrat,Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#1f2937">
 ${body}
         </td>
       </tr></table>

@@ -10,7 +10,7 @@ import { getSetting } from "@/lib/settings";
 import { materializeCampaign } from "@/lib/audience";
 import { renderEmail } from "@/lib/email-render";
 import { contactMergeData } from "@/lib/merge";
-import { footerFor, newMessageId, senderFor, sendMail } from "@/lib/mailer";
+import { footerFor, newMessageId, senderForCampaign, sendMail } from "@/lib/mailer";
 import { randomToken } from "@/lib/crypto";
 import { normaliseEmail, isValidSyntax } from "@/lib/email-validate";
 import { zonedToUtc } from "@/lib/time";
@@ -139,10 +139,16 @@ export async function sendTest(fd: FormData) {
   const data = contact ? contactMergeData(contact) : { first_name: "Jane", last_name: "Smith", business_name: "Example Ltd", city: "Leicester", email: to };
   const token = randomToken();
   const subject = `[TEST] ${step?.subject || (stepOrder ? `Re: ${c.subjectA}` : c.subjectA)}`;
-  const r = await renderEmail({ bodyHtml: step?.html ?? c.html, subject, data, token, trackOpens: false, trackClicks: false, includeUnsubscribe: true, company: await footerFor(c.applicationId) });
   try {
-    const messageId = newMessageId(token);
-    await sendMail({ to, subject: r.subject, html: r.html, text: r.text, fromName: c.fromName, replyTo: c.replyTo, messageId, headers: r.headers }, await senderFor(c.applicationId));
+    const sender = await senderForCampaign(c.applicationId);
+    const company = await footerFor(c.applicationId);
+    if (sender.userId && sender.replyTo) company.replyTo = sender.replyTo;
+    const r = await renderEmail({ bodyHtml: step?.html ?? c.html, subject, data, token,
+      trackOpens: false, trackClicks: false, includeUnsubscribe: true, company, signature: sender.signature });
+    const messageId = newMessageId(token, sender.fromAddress);
+    await sendMail({ to, subject: r.subject, html: r.html, text: r.text,
+      fromName: sender.userId ? undefined : c.fromName, replyTo: sender.userId ? undefined : c.replyTo,
+      messageId, headers: r.headers, attachments: r.attachments }, sender);
     await db.insert(t.emailMessages).values({ kind: "TEST", campaignId: id, applicationId: c.applicationId, toEmail: to, subject: r.subject, token, status: "SENT", sentAt: new Date(), messageId });
   } catch (e) {
     back(id, "content", `error=${encodeURIComponent("Test failed: " + (e as Error).message)}`);

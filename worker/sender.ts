@@ -1,3 +1,4 @@
+import { outgoingSignature } from "../src/lib/signature-store";
 // Picks the next due message, re-checks eligibility, renders, sends via SMTP,
 // and records the outcome. One message per call.
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -5,7 +6,7 @@ import { db, t } from "../src/db";
 import type { EmailMessage } from "../src/db/schema";
 import { env } from "../src/lib/env";
 import { capacity } from "../src/lib/caps";
-import { classifySmtpError, footerFor, newMessageId, senderFor, sendMail } from "../src/lib/mailer";
+import { classifySmtpError, footerFor, newMessageId, senderFor, senderForCampaign, senderForPersonalMail, sendMail, sendingAddress } from "../src/lib/mailer";
 import { renderEmail } from "../src/lib/email-render";
 import { contactMergeData } from "../src/lib/merge";
 import { ineligibleReason, type EligibilityContext } from "../src/lib/compliance";
@@ -121,11 +122,19 @@ async function deliver(m: EmailMessage, c: typeof t.campaigns.$inferSelect | nul
     }
 
     const applicationId = m.applicationId ?? c?.applicationId ?? null;
-    const sender = await senderFor(applicationId);
+    const oneToOne = m.kind === "ONE_TO_ONE";
+    const campaign = m.kind === "CAMPAIGN" || m.kind === "FOLLOW_UP";
+    const sender = oneToOne ? await senderForPersonalMail(applicationId, m.senderUserId)
+      : campaign ? await senderForCampaign(applicationId) : await senderFor(applicationId);
+    const signature = sender.userId ? sender.signature
+      : oneToOne ? await outgoingSignature(sendingAddress(sender), m.senderUserId) : null;
+    const company = includeUnsubscribe ? await footerFor(applicationId) : undefined;
+    if (company && sender.userId && sender.replyTo) company.replyTo = sender.replyTo;
     const rendered = await renderEmail({
       bodyHtml: html, subject, data, token: m.token, trackOpens, trackClicks, includeUnsubscribe,
       layout: m.kind === "ONE_TO_ONE" ? "letter" : "branded",
-      company: includeUnsubscribe ? await footerFor(applicationId) : undefined,
+      signature,
+      company,
       linkId: async (url) => {
         const campaignId = m.campaignId ?? null;
         const found = await db.query.links.findFirst({
@@ -140,8 +149,8 @@ async function deliver(m: EmailMessage, c: typeof t.campaigns.$inferSelect | nul
     subject = rendered.subject;
     const messageId = newMessageId(m.token, sender.fromAddress);
     await sendMail({
-      to: m.toEmail, subject, html: rendered.html, text: rendered.text, fromName, replyTo,
-      messageId, inReplyTo, references: inReplyTo, headers: rendered.headers,
+      to: m.toEmail, subject, html: rendered.html, text: rendered.text, fromName: sender.userId ? undefined : fromName, replyTo: sender.userId ? undefined : replyTo,
+      messageId, inReplyTo, references: inReplyTo, headers: rendered.headers, attachments: rendered.attachments,
     }, sender);
 
     const sentAt = new Date();

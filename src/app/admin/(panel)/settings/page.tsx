@@ -24,7 +24,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const Row = ({ k, v }: { k: string; v: React.ReactNode }) => <><dt className="text-ink-500">{k}</dt><dd className="break-all">{v}</dd></>;
   return (
     <div>
-      <PageHeader title="Settings" actions={<><Link href="/admin/settings/applications" className="btn-ghost">Applications</Link><Link href="/admin/settings/users" className="btn-ghost">Users</Link><Link href="/admin/settings/countries" className="btn-ghost">Country rules</Link></>} />
+      <PageHeader title="Settings" actions={<><Link href="/admin/settings/applications" className="btn-ghost">Applications</Link><Link href="/admin/settings/mailbox-signatures" className="btn-ghost">Mailbox signatures</Link><Link href="/admin/settings/users" className="btn-ghost">Users</Link><Link href="/admin/settings/countries" className="btn-ghost">Country rules</Link></>} />
       <Flash ok={sp.ok} error={sp.error} />
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Sending account" actions={<form action={testSmtp}><SubmitButton className="btn-ghost btn-sm" pendingText="Testing…">Test SMTP login</SubmitButton></form>}>

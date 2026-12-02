@@ -1,7 +1,7 @@
 // Avrix UK & Europe — database schema (PostgreSQL, Drizzle ORM)
 import { relations, sql } from "drizzle-orm";
 import {
-  pgTable, pgEnum, text, integer, boolean, timestamp, jsonb, numeric, primaryKey, index, uniqueIndex,
+  pgTable, pgEnum, text, integer, boolean, timestamp, jsonb, numeric, primaryKey, index, uniqueIndex, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { randomUUID } from "node:crypto";
 
@@ -54,6 +54,7 @@ export const applications = pgTable("applications", {
   active: boolean("active").notNull().default(true),
   campaignsAllowed: boolean("campaigns_allowed").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
+  campaignSenderUserId: text("campaign_sender_user_id").references((): AnyPgColumn => users.id),
   // Notifications + sending identity
   alertEmail: text("alert_email"),
   fromName: text("from_name"),
@@ -132,11 +133,40 @@ export const users = pgTable("users", {
   lockedUntil: ts("locked_until"),
   lastLoginAt: ts("last_login_at"),
   active: boolean("active").notNull().default(true),
+  mcpEnabled: boolean("mcp_enabled").notNull().default(false),
+  emailSignature: text("email_signature"),
+  smtpHost: text("smtp_host"),
+  smtpPort: integer("smtp_port"),
+  smtpUser: text("smtp_user"),
+  smtpPassEnc: text("smtp_pass_enc"),
   resetToken: text("reset_token").unique(),
   resetExpiresAt: ts("reset_expires_at"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+export const mailboxSignatures = pgTable("mailbox_signatures", {
+  address: text("address").primaryKey(),
+  signature: text("signature").notNull(),
+});
+
+export const mcpClients = pgTable("mcp_clients", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  secretHash: text("secret_hash").notNull(),
+  redirectUri: text("redirect_uri"),
+  createdAt: createdAt(),
+}, (table) => [uniqueIndex("mcp_clients_user_provider_uq").on(table.userId, table.provider)]);
+
+export const mcpGrants = pgTable("mcp_grants", {
+  hash: text("hash").primaryKey(),
+  clientId: text("client_id").notNull().references(() => mcpClients.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  challenge: text("challenge"),
+  binding: text("binding").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (table) => [index("mcp_grants_client_idx").on(table.clientId), index("mcp_grants_expiry_idx").on(table.expiresAt)]);
 
 export const auditLogs = pgTable("audit_logs", {
   id: id(),
@@ -428,6 +458,7 @@ export const emailMessages = pgTable("email_messages", {
   recipientId: text("recipient_id").references(() => campaignRecipients.id, { onDelete: "cascade" }),
   leadId: text("lead_id").references(() => leads.id, { onDelete: "set null" }),
   stepOrder: integer("step_order").notNull().default(0),
+  senderUserId: text("sender_user_id").references(() => users.id, { onDelete: "set null" }),
   toEmail: text("to_email").notNull(),
   subject: text("subject").notNull(),
   html: text("html"),

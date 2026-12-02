@@ -5,6 +5,7 @@ import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
 import { env } from "@/lib/env";
+import { campaignSenders } from "@/lib/smtp-users";
 import { listApplications, REVEAL_COOKIE, DATA_CLASS_LABEL, STAGE_PRESETS } from "@/lib/apps";
 import { AppBadge, Badge, Card, Flash, PageHeader } from "@/components/admin/ui";
 import { SubmitButton, ConfirmButton } from "@/components/admin/buttons";
@@ -81,6 +82,7 @@ async function AppDetail({ app, revealed }: { app: Awaited<ReturnType<typeof lis
     db.select({ n: sql<number>`count(*)::int`, err: sql<string | null>`max(${t.webhookDeliveries.lastError})` }).from(t.webhookDeliveries).where(and(eq(t.webhookDeliveries.applicationId, app.id), isNull(t.webhookDeliveries.deliveredAt))),
     db.select().from(t.intakeEvents).where(eq(t.intakeEvents.applicationId, app.id)).orderBy(desc(t.intakeEvents.createdAt)).limit(8),
   ]);
+  const senders = await campaignSenders();
   const endpoint = `${env.appUrl}/api/intake/leads`;
   return (
     <div className="mt-6 space-y-6">
@@ -123,6 +125,16 @@ async function AppDetail({ app, revealed }: { app: Awaited<ReturnType<typeof lis
             {app.dataClass === "HEALTH" && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Health applications never feed contact lists or campaigns, and alert emails carry no personal details. Only staff ticked under Settings → Users can see these leads.</p>}
 
             <fieldset className="border-t pt-3"><legend className="label">Sending identity (one-to-one emails and campaigns)</legend>
+              <label className="mb-3 block"><span className="label">Email sender</span>
+                <select name="campaignSenderUserId" defaultValue={app.campaignSenderUserId ?? ""}
+                  className="input" disabled={app.dataClass === "HEALTH"}>
+                  <option value="">Application or default mailbox</option>
+                  {app.campaignSenderUserId && !senders.some((sender) => sender.id === app.campaignSenderUserId) &&
+                    <option value={app.campaignSenderUserId}>Selected sender unavailable</option>}
+                  {senders.map((sender) => <option key={sender.id} value={sender.id}>{sender.email}</option>)}
+                </select>
+                <span className="mt-1 block text-xs text-ink-500">Campaigns, follow-ups and campaign test emails use the selected user’s SMTP account.</span>
+              </label>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label><span className="label">From name</span><input name="fromName" defaultValue={app.fromName ?? ""} placeholder={env.mail.fromName} className="input" /></label>
                 <label><span className="label">From address</span><input name="fromAddress" type="email" defaultValue={app.fromAddress ?? ""} placeholder={env.mail.fromAddress} className="input" /></label>

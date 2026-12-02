@@ -1,3 +1,4 @@
+import "../brand.css";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { appScope } from "@/lib/apps";
@@ -12,11 +13,12 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const user = await requireUser();
   const scope = await appScope(user);
   return (
-    <div className="min-h-screen bg-gray-50 lg:flex">
+    <div className="avrix-workspace min-h-screen lg:flex">
+      <a href="#crm-main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:m-3 focus:rounded focus:bg-white focus:p-3">Skip to content</a>
       <Sidebar name={user.name} role={user.role} logout={logoutAction} select={selectApplication}
         apps={scope.apps.map((a) => ({ id: a.id, name: a.name, color: a.color, health: a.dataClass === "HEALTH" }))}
         selectedId={scope.selected?.id ?? null} />
-      <div className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</div>
+      <main id="crm-main" className="avrix-content flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
     </div>
   );
 }

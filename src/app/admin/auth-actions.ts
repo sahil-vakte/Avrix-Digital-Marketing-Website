@@ -17,7 +17,7 @@ const MFA_COOKIE = "avrix_mfa_pending";
 const secret = () => new TextEncoder().encode((process.env.AUTH_SECRET || "dev") + ":mfa");
 
 function safeNext(n: string) {
-  return n.startsWith("/admin") && !n.startsWith("//") ? n : "/admin";
+  return ((n.startsWith("/admin") && !n.startsWith("//")) || n.startsWith("/api/mcp/authorize?")) ? n : "/admin";
 }
 
 export async function loginAction(_prev: LoginState, fd: FormData): Promise<LoginState> {

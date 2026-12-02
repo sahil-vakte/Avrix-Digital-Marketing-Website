@@ -1,0 +1,49 @@
+@font-face {
+  font-family: Montserrat;
+  src: url("/avrix-montserrat-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+.avrix-workspace {
+  --avrix-navy: #001c57;
+  --avrix-midnight: #070b24;
+  --avrix-violet: #6308e2;
+  --avrix-indigo: #331db8;
+  --avrix-cyan: #00e5ff;
+  --font-sans: Montserrat, Arial, sans-serif;
+  --font-display: Montserrat, Arial, sans-serif;
+  background: #f5f6fb;
+  color: var(--avrix-navy);
+  font-family: var(--font-sans);
+}
+.avrix-workspace .avrix-logo { width: 152px; height: auto; display: block; }
+.avrix-workspace .avrix-rail { background: var(--avrix-midnight); }
+.avrix-workspace .avrix-rail-link { min-height: 40px; }
+.avrix-workspace .avrix-rail-link[aria-current="page"] {
+  background: #24104f;
+  box-shadow: inset 3px 0 var(--avrix-cyan);
+  color: #fff;
+}
+.avrix-workspace .avrix-rail-link[aria-current="page"] svg { color: var(--avrix-cyan); }
+.avrix-workspace .avrix-mobile-menu { min-width: 44px; min-height: 44px; }
+.avrix-workspace .btn-primary, .avrix-workspace .bg-brand-600 { background-color: var(--avrix-violet); color: #fff; }
+.avrix-workspace .btn-primary:hover, .avrix-workspace .bg-brand-600:hover { background-color: var(--avrix-indigo); }
+.avrix-workspace .text-brand-600 { color: var(--avrix-violet); }
+.avrix-workspace .text-brand-700 { color: var(--avrix-indigo); }
+.avrix-workspace .text-ink-900, .avrix-workspace h1 { color: var(--avrix-navy); }
+.avrix-workspace .avrix-rail option { color: var(--avrix-navy); background: #fff; }
+.avrix-workspace .avrix-rail :focus-visible { outline: 2px solid var(--avrix-cyan); outline-offset: 2px; }
+.avrix-workspace .input:focus, .avrix-workspace .btn:focus-visible {
+  outline: 2px solid var(--avrix-violet);
+  outline-offset: 2px;
+}
+.avrix-workspace .avrix-content { min-width: 0; }
+.avrix-workspace .avrix-login {
+  background: radial-gradient(ellipse at 12% 8%, #281152 0, transparent 58%), var(--avrix-midnight);
+}
+.avrix-workspace .avrix-login-card {
+  border-top: 4px solid var(--avrix-violet);
+  box-shadow: 0 20px 65px #0005;
+}

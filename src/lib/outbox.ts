@@ -5,10 +5,11 @@ import { env } from "./env";
 import { randomToken } from "./crypto";
 
 export async function queueEmail(o: {
-  to: string; subject: string; html: string; kind?: "ONE_TO_ONE" | "SYSTEM" | "TEST"; leadId?: string | null; applicationId?: string | null;
+  senderUserId?: string; to: string; subject: string; html: string; kind?: "ONE_TO_ONE" | "SYSTEM" | "TEST"; leadId?: string | null; applicationId?: string | null;
 }) {
   const [m] = await db.insert(t.emailMessages).values({
     kind: o.kind ?? "SYSTEM", toEmail: o.to.toLowerCase(), subject: o.subject, html: o.html,
+    senderUserId: o.senderUserId,
     leadId: o.leadId ?? null, applicationId: o.applicationId ?? null, token: randomToken(), scheduledFor: new Date(),
   }).returning();
   return m;

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
+import { campaignSenders } from "@/lib/smtp-users";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { audit } from "@/lib/audit";
@@ -52,11 +53,16 @@ export async function saveApplication(fd: FormData) {
   const app = await db.query.applications.findFirst({ where: eq(t.applications.id, id) });
   if (!app) redirect(page());
   const dataClass = (DATA_CLASSES as readonly string[]).includes(str(fd.get("dataClass"))) ? (str(fd.get("dataClass")) as DataClass) : app.dataClass;
+  const campaignSenderUserId = dataClass === "HEALTH" ? null : strOrNull(fd.get("campaignSenderUserId"));
+  if (campaignSenderUserId && campaignSenderUserId !== app.campaignSenderUserId &&
+      !(await campaignSenders()).some((sender) => sender.id === campaignSenderUserId))
+    redirect(page(id, "error=Choose+a+user+with+active+SMTP+settings"));
   const smtpPass = str(fd.get("smtpPass"));
   const port = Number(fd.get("smtpPort") || 0);
   const v = {
     name: str(fd.get("name")) || app.name, domain: strOrNull(fd.get("domain")), color: str(fd.get("color")) || app.color, dataClass,
     active: fd.get("active") === "on",
+    campaignSenderUserId,
     // Health applications can never be used for campaigns.
     campaignsAllowed: dataClass === "HEALTH" ? false : fd.get("campaignsAllowed") === "on",
     sortOrder: Number(fd.get("sortOrder") || app.sortOrder),

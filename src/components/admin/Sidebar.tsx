@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
-import { Logo } from "../site/Logo";
+import { BrandLogo } from "./BrandLogo";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -54,10 +54,10 @@ export function Sidebar({ name, role, logout, apps, selectedId, select }: {
   );
 
   const nav = (
-    <nav className="flex flex-col gap-0.5 p-3">
+    <nav aria-label="CRM navigation" className="flex flex-col gap-0.5 p-3">
       {NAV.filter((n) => !n.admin || role === "ADMIN").map((n) => (
-        <Link key={n.href} href={n.href} onClick={() => setOpen(false)}
-          className={cn("flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium", active(n.href) ? "bg-brand-600 text-white" : "text-gray-300 hover:bg-white/10 hover:text-white")}>
+        <Link key={n.href} href={n.href} aria-current={active(n.href) ? "page" : undefined} onClick={() => setOpen(false)}
+          className={cn("avrix-rail-link flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium", active(n.href) ? "text-white" : "text-gray-300 hover:bg-white/10 hover:text-white")}>
           <Icon name={n.icon} className="h-4 w-4" />{n.label}
         </Link>
       ))}
@@ -65,13 +65,13 @@ export function Sidebar({ name, role, logout, apps, selectedId, select }: {
   );
   return (
     <>
-      <div className="flex items-center justify-between bg-ink-900 px-4 py-3 lg:hidden">
-        <Logo light />
-        <button className="text-white" onClick={() => setOpen(!open)} aria-label="Menu"><Icon name={open ? "x" : "menu"} /></button>
+      <div className="flex items-center justify-between avrix-rail px-4 py-3 lg:hidden">
+        <Link href="/admin"><BrandLogo reverse /></Link>
+        <button type="button" className="avrix-mobile-menu flex items-center justify-center text-white" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open} aria-controls="crm-mobile-navigation"><Icon name={open ? "x" : "menu"} /></button>
       </div>
-      {open && <div className="bg-ink-900 pb-2 lg:hidden">{switcher}{nav}</div>}
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-ink-900 lg:flex">
-        <div className="px-5 py-5"><Link href="/admin"><Logo light /></Link></div>
+      {open && <div id="crm-mobile-navigation" className="avrix-rail pb-3 lg:hidden">{switcher}{nav}<Link href="/admin/account/security" onClick={() => setOpen(false)} className="mx-6 block rounded py-2 text-sm text-white">Account settings</Link><form action={logout} className="mx-6"><button className="py-2 text-sm text-white">Sign out</button></form></div>}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col avrix-rail lg:flex">
+        <div className="px-5 py-5"><Link href="/admin"><BrandLogo reverse /></Link></div>
         {switcher}
         <div className="flex-1 overflow-y-auto">{nav}</div>
         <div className="border-t border-white/10 p-4 text-sm">

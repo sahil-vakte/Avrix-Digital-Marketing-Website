@@ -136,3 +136,23 @@ html.site-js .site-root [data-reveal].is-visible { opacity: 1; transform: none; 
   .site-root *, .site-root *::before, .site-root *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
   html.site-js .site-root [data-reveal] { opacity: 1; transform: none; }
 }
+
+@layer utilities {
+  .animate-s-blink { animation: s-blink 1.2s ease-in-out infinite; }
+  .animate-s-dash { animation: s-dash 6s linear infinite; }
+  .animate-s-float { animation: s-float 6s ease-in-out infinite; }
+  .animate-s-float-slow { animation: s-float 9s ease-in-out infinite; }
+  .animate-s-marquee { animation: s-marquee 38s linear infinite; }
+  .animate-s-pop { animation: s-pop .5s cubic-bezier(.2,.7,.2,1) both; }
+  .animate-s-pulse { animation: s-pulse 3.2s ease-in-out infinite; }
+  .animate-s-spin { animation: s-spin 40s linear infinite; }
+  .animate-s-spin-rev { animation: s-spin-rev 60s linear infinite; }
+  @keyframes s-blink{0%,to{opacity:.2}50%{opacity:1}}
+  @keyframes s-dash{to{stroke-dashoffset:-200}}
+  @keyframes s-float{0%,to{transform:translateY(0)}50%{transform:translateY(-10px)}}
+  @keyframes s-marquee{to{transform:translateX(-50%)}}
+  @keyframes s-pop{0%{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+  @keyframes s-pulse{0%,to{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.06)}}
+  @keyframes s-spin{to{transform:rotate(1turn)}}
+  @keyframes s-spin-rev{to{transform:rotate(-1turn)}}
+}

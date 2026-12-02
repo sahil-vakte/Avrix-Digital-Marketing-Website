@@ -110,7 +110,7 @@ export async function sendLeadEmail(fd: FormData) {
   if (sup) redirect(`/admin/leads/${leadId}?error=This+address+is+on+the+suppression+list+(${sup.reason.toLowerCase()})`);
   const [first, ...rest] = lead.name.split(/\s+/);
   const data = { first_name: first, last_name: rest.join(" "), full_name: lead.name, business_name: lead.businessName, email: lead.email };
-  await queueEmail({ to: lead.email, subject: applyMerge(subject, data), html: applyMerge(html, data, true), kind: "ONE_TO_ONE", leadId, applicationId: lead.applicationId });
+  await queueEmail({ to: lead.email, subject: applyMerge(subject, data), html: applyMerge(html, data, true), kind: "ONE_TO_ONE", senderUserId: user.id, leadId, applicationId: lead.applicationId });
   await addActivity(leadId, "email_queued", `Email “${subject}” queued by ${user.name}`);
   await audit(user.id, "send_email", "lead", leadId, { subject });
   redirect(`/admin/leads/${leadId}?ok=Email+queued.+It+will+be+sent+within+a+minute`);
